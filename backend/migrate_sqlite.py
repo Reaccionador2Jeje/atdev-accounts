@@ -7,6 +7,8 @@ from pathlib import Path
 
 import psycopg
 
+from .db import init_db
+
 TABLES = (
     "users",
     "oauth_clients",
@@ -25,6 +27,7 @@ def migrate(sqlite_path: Path, database_url: str, signing_key_path: Path | None 
     if not sqlite_path.is_file():
         raise FileNotFoundError(f"SQLite database not found: {sqlite_path}")
 
+    init_db(Path("/tmp/atdev-migration-unused.db"), database_url)
     source = sqlite3.connect(f"file:{sqlite_path.resolve()}?mode=ro", uri=True)
     source.row_factory = sqlite3.Row
     target = psycopg.connect(database_url)
@@ -44,7 +47,8 @@ def migrate(sqlite_path: Path, database_url: str, signing_key_path: Path | None 
         counts: dict[str, int] = {}
         with target.cursor() as cursor:
             for table in TABLES:
-                rows = source.execute(f"SELECT * FROM {table}").fetchall()
+                exists = source.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+                rows = source.execute(f"SELECT * FROM {table}").fetchall() if exists else []
                 counts[table] = len(rows)
                 if not rows:
                     continue
@@ -57,10 +61,11 @@ def migrate(sqlite_path: Path, database_url: str, signing_key_path: Path | None 
 
             # Preserve the existing OIDC signing identity across hosting changes.
             if signing_key_path and signing_key_path.is_file():
+                app_settings_exists = source.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'").fetchone()
                 key_row = source.execute(
                     "SELECT 1 FROM app_settings WHERE setting_name = ?",
                     ("oidc_private_key_pem",),
-                ).fetchone()
+                ).fetchone() if app_settings_exists else None
                 if key_row is None:
                     cursor.execute(
                         """
