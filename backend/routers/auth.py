@@ -57,6 +57,7 @@ def register(
             """,
             (payload.name, payload.email, hash_password(payload.password), now, now),
         )
+        user_id = int(cursor.fetchone()["id"])
         db.commit()
     except (sqlite3.IntegrityError, psycopg.IntegrityError) as exc:
         db.rollback()
@@ -65,7 +66,6 @@ def register(
             detail="An account with this email already exists",
         ) from exc
 
-    user_id = int(cursor.fetchone()["id"])
     token, ttl = create_session(db, settings, request, user_id, remember=payload.remember)
     set_session_cookie(response, settings, token, ttl)
 
