@@ -131,7 +131,9 @@ Todas las variables son opcionales salvo `ADMIN_TOKEN` en producción.
 | --- | --- | --- |
 | `APP_ORIGIN` | `http://localhost:8000` | URL pública del servidor |
 | `ISSUER` | igual a `APP_ORIGIN` | Emisor OIDC; debe ser estable |
-| `DATA_DIR` | `./data` | Base de datos y clave RSA |
+| `DATA_DIR` | `./data` | Datos locales y ruta de respaldo de la clave RSA |
+| `DATABASE_URL` | vacío | URL privada de PostgreSQL; si está vacía se usa SQLite local |
+| `REQUIRE_DATABASE_URL` | `false` | Impide arrancar si falta PostgreSQL; activado en el blueprint de Render |
 | `SECURE_COOKIES` | automático según `APP_ORIGIN` | Cookies solo por HTTPS |
 | `TRUST_PROXY` | `false` | Usa `X-Forwarded-For` |
 | `ALLOW_REGISTRATION` | `true` | Permite crear cuentas |
