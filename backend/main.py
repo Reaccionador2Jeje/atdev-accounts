@@ -14,7 +14,7 @@ from .config import BASE_DIR, Settings
 from .db import connect, init_db
 from .oauth_utils import SUPPORTED_SCOPES
 from .routers import account, admin, apikeys, auth, oauth
-from .security import hash_client_secret, iso, load_or_create_private_key, utcnow
+from .security import hash_client_secret, iso, load_or_create_private_key_from_db, utcnow
 
 FRONTEND_FILES = {
     "index.html": "text/html; charset=utf-8",
@@ -100,7 +100,7 @@ def _seed_clients(settings: Settings) -> None:
     seeds.extend(settings.seed_clients)
     if not seeds:
         return
-    conn = connect(settings.db_path)
+    conn = connect(settings.db_path, settings.database_url)
     try:
         for seed in seeds:
             _seed_client(conn, seed)
@@ -114,9 +114,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         resolved = settings or Settings.from_env()
         resolved.data_dir.mkdir(parents=True, exist_ok=True)
-        init_db(resolved.db_path)
+        init_db(resolved.db_path, resolved.database_url)
         app.state.settings = resolved
-        app.state.private_key = load_or_create_private_key(resolved.signing_key_path)
+        key_conn = connect(resolved.db_path, resolved.database_url)
+        try:
+            app.state.private_key = load_or_create_private_key_from_db(key_conn, resolved.signing_key_path)
+        finally:
+            key_conn.close()
         _seed_clients(resolved)
         yield
 
@@ -177,10 +181,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # incorrectly mounted DATA_DIR before routing sign-in traffic.
         conn = None
         try:
-            conn = connect(request.app.state.settings.db_path)
+            current = request.app.state.settings
+            conn = connect(current.db_path, current.database_url)
             conn.execute("SELECT 1 FROM users LIMIT 1").fetchone()
             return JSONResponse({"status": "ok", "database": "ok", "version": __version__})
-        except sqlite3.Error:
+        except Exception:
             return JSONResponse(
                 {"status": "unavailable", "database": "error", "version": __version__},
                 status_code=503,
