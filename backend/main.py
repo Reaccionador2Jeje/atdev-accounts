@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -113,6 +112,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         resolved = settings or Settings.from_env()
+        if resolved.require_database_url and not resolved.database_url:
+            raise RuntimeError("DATABASE_URL is required for this deployment; refusing to start with ephemeral SQLite.")
         resolved.data_dir.mkdir(parents=True, exist_ok=True)
         init_db(resolved.db_path, resolved.database_url)
         app.state.settings = resolved
@@ -176,9 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/healthz", include_in_schema=False)
     def healthz(request: Request) -> JSONResponse:
-        # Check the actual SQLite database, not only whether the web process
-        # started. This lets the hosting platform detect an unavailable or
-        # incorrectly mounted DATA_DIR before routing sign-in traffic.
+        # Check the configured database, not only whether the web process started.
         conn = None
         try:
             current = request.app.state.settings
