@@ -13,7 +13,9 @@ from backend.db import connect, init_db
 
 def test_postgres_schema_and_qmark_adapter():
     """Exercise the production PostgreSQL schema without touching shared data."""
-    base_dsn = os.environ["DATABASE_URL"]
+    base_dsn = os.environ.get("DATABASE_URL")
+    if not base_dsn:
+        pytest.skip("PostgreSQL service is available only in the postgres-integration CI job")
     schema = f"atdev_ci_{uuid4().hex}"
 
     with psycopg.connect(base_dsn, autocommit=True) as admin:
