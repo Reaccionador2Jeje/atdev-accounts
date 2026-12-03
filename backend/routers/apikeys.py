@@ -49,9 +49,10 @@ def create_api_key(payload: ApiKeyCreateIn, user: UserDep, db: DB) -> ApiKeyCrea
         """,
         (user["id"], payload.name, prefix, digest, now),
     )
+    api_key_id = int(cursor.fetchone()["id"])
     db.commit()
     return ApiKeyCreated(
-        id=int(cursor.fetchone()["id"]),
+        id=api_key_id,
         name=payload.name,
         prefix=prefix,
         created_at=now,
