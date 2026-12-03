@@ -52,6 +52,7 @@ class Settings:
     data_dir: Path
     db_path: Path
     database_url: str
+    require_database_url: bool
     signing_key_path: Path
     session_cookie: str
     session_ttl_seconds: int
@@ -111,6 +112,7 @@ class Settings:
             data_dir=data_dir,
             db_path=data_dir / "atdev.db",
             database_url=os.environ.get("DATABASE_URL", "").strip(),
+            require_database_url=_bool("REQUIRE_DATABASE_URL", False),
             signing_key_path=data_dir / "keys" / "oidc-private.pem",
             session_cookie=os.environ.get("SESSION_COOKIE", "atdev_session"),
             session_ttl_seconds=_int("SESSION_TTL_DAYS", 14) * 86400,
