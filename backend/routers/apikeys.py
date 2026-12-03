@@ -45,12 +45,13 @@ def create_api_key(payload: ApiKeyCreateIn, user: UserDep, db: DB) -> ApiKeyCrea
         """
         INSERT INTO api_keys (user_id, name, key_prefix, key_hash, created_at)
         VALUES (?, ?, ?, ?, ?)
+        RETURNING id
         """,
         (user["id"], payload.name, prefix, digest, now),
     )
     db.commit()
     return ApiKeyCreated(
-        id=int(cursor.lastrowid),
+        id=int(cursor.fetchone()["id"]),
         name=payload.name,
         prefix=prefix,
         created_at=now,
