@@ -27,7 +27,7 @@ def migrate(sqlite_path: Path, database_url: str, signing_key_path: Path | None 
     if not sqlite_path.is_file():
         raise FileNotFoundError(f"SQLite database not found: {sqlite_path}")
 
-    init_db(Path("/tmp/atdev-migration-unused.db"), database_url)
+    init_db(Path(":memory:"), database_url)
     source = sqlite3.connect(f"file:{sqlite_path.resolve()}?mode=ro", uri=True)
     source.row_factory = sqlite3.Row
     target = psycopg.connect(database_url)
