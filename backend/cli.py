@@ -79,8 +79,8 @@ def create_client(args) -> int:
 
 def list_clients(_args) -> int:
     settings = Settings.from_env()
-    init_db(settings.db_path)
-    db = connect(settings.db_path)
+    init_db(settings.db_path, settings.database_url)
+    db = connect(settings.db_path, settings.database_url)
     try:
         rows = db.execute("SELECT * FROM oauth_clients ORDER BY created_at DESC").fetchall()
     finally:
@@ -103,8 +103,8 @@ def list_clients(_args) -> int:
 
 def delete_client(args) -> int:
     settings = Settings.from_env()
-    init_db(settings.db_path)
-    db = connect(settings.db_path)
+    init_db(settings.db_path, settings.database_url)
+    db = connect(settings.db_path, settings.database_url)
     try:
         cursor = db.execute("DELETE FROM oauth_clients WHERE client_id = ?", (args.client_id,))
         db.commit()
