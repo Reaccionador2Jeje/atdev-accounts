@@ -253,3 +253,37 @@ def verify_pkce(verifier: str | None, challenge: str, method: str) -> bool:
     else:
         return False
     return hmac.compare_digest(computed, challenge)
+
+
+
+def load_or_create_private_key_from_db(conn, fallback_path: str | Path) -> rsa.RSAPrivateKey:
+    """Keep the OIDC signing key in the durable database, not an ephemeral container."""
+    key_path = Path(fallback_path)
+    if key_path.exists():
+        pem = key_path.read_text(encoding="utf-8")
+    else:
+        generated = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pem = generated.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode("ascii")
+    conn.execute(
+        """
+        INSERT INTO app_settings (setting_name, setting_value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT (setting_name) DO NOTHING
+        """,
+        ("oidc_private_key_pem", pem, iso()),
+    )
+    conn.commit()
+    row = conn.execute(
+        "SELECT setting_value FROM app_settings WHERE setting_name = ?",
+        ("oidc_private_key_pem",),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("OIDC signing key could not be loaded from the database")
+    key = serialization.load_pem_private_key(row["setting_value"].encode("utf-8"), password=None)
+    if not isinstance(key, rsa.RSAPrivateKey):
+        raise ValueError("OIDC signing key is not an RSA private key")
+    return key
