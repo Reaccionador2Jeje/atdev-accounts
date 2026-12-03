@@ -133,6 +133,10 @@ Todas las variables son opcionales salvo `ADMIN_TOKEN` en producción.
 ]
 ```
 
+## Clientes AtDev integrados
+
+La configuración del cliente Android de AtDev Store está documentada en [`docs/atdev-store-android.md`](docs/atdev-store-android.md). El cliente público usa Authorization Code + PKCE y no contiene un secreto compartido.
+
 ## Conectar un servicio por SSO (OIDC)
 
 ### 1. Registrar el cliente
