@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sqlite3
+
+import psycopg
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -51,18 +53,19 @@ def register(
             """
             INSERT INTO users (name, email, password_hash, email_verified, created_at, updated_at)
             VALUES (?, ?, ?, 0, ?, ?)
+            RETURNING id
             """,
             (payload.name, payload.email, hash_password(payload.password), now, now),
         )
         db.commit()
-    except sqlite3.IntegrityError as exc:
+    except (sqlite3.IntegrityError, psycopg.IntegrityError) as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists",
         ) from exc
 
-    user_id = int(cursor.lastrowid)
+    user_id = int(cursor.fetchone()["id"])
     token, ttl = create_session(db, settings, request, user_id, remember=payload.remember)
     set_session_cookie(response, settings, token, ttl)
 
