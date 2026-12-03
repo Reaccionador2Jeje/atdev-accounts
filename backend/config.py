@@ -6,7 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Local Neon CLI output is loaded only for development. Existing process env vars win.
+load_dotenv(BASE_DIR / ".env.local", override=False)
 
 
 def _bool(name: str, default: bool) -> bool:
