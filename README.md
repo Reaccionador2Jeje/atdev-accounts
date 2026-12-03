@@ -14,7 +14,8 @@ Incluye:
   - `userinfo`, descubrimiento (`/.well-known/openid-configuration`) y JWKS (RS256)
   - consentimiento y gestión de apps conectadas
 - Panel de cuenta en `/account.html`.
-- SQLite persistente, un solo contenedor Docker, sin dependencias externas.
+- PostgreSQL administrado para producción (Neon recomendado) y SQLite para desarrollo local.
+- Clave privada OIDC persistida en PostgreSQL para sobrevivir a reinicios y redeploys.
 
 ## Estructura
 
@@ -23,7 +24,8 @@ atdev-accounts/
 ├── backend/
 │   ├── main.py              # App FastAPI, middleware, estáticos
 │   ├── config.py            # Configuración por variables de entorno
-│   ├── db.py                # SQLite + esquema
+│   ├── db.py                # PostgreSQL + SQLite local
+│   ├── migrate_sqlite.py    # Migración segura SQLite → PostgreSQL
 │   ├── security.py          # scrypt, tokens, JWT RS256, PKCE
 │   ├── deps.py              # Sesión, bearer, admin
 │   ├── schemas.py           # Modelos Pydantic
@@ -55,7 +57,7 @@ set -a && . ./.env && set +a
 
 Abre http://localhost:8000. La documentación interactiva de la API está en http://localhost:8000/api/docs.
 
-> `DATA_DIR` contiene `atdev.db` y la clave privada RSA de firma. No lo subas al repo.
+> En local, `DATA_DIR` contiene `atdev.db` y la clave RSA de respaldo. En producción, configura `DATABASE_URL` con PostgreSQL; la clave OIDC queda guardada en la tabla `app_settings` de esa base.
 
 ## Docker / VPS
 
@@ -82,21 +84,44 @@ accounts.tudominio.com {
 }
 ```
 
-## Importante: persistencia en Render
+## Persistencia de producción (PostgreSQL)
 
-El blueprint actual usa el plan gratuito y guarda SQLite y la clave OIDC en
-`DATA_DIR=/data`. **El disco del servicio gratuito de Render es efímero**:
-un reinicio, redeploy o reemplazo de instancia puede borrar cuentas, sesiones,
-clientes OAuth y la clave de firma. Además, el servicio gratuito puede entrar
-en suspensión y tardar en responder al primer acceso.
+La API puede seguir ejecutándose en Render u otro host, pero los datos ya no
+dependen del disco de esa instancia. Configura `DATABASE_URL` con la URL de
+conexión PostgreSQL de Neon (usa la URL pooled recomendada por Neon). Mantén
+esa URL como secreto y nunca la publiques en GitHub ni en el frontend.
 
-Para un servicio de cuentas real, no uses ese almacenamiento efímero como base
-de datos de producción. Configura un almacenamiento persistente montado en
-`/data` (requiere un plan compatible con disco persistente) o migra SQLite a
-una base de datos persistente antes de depender del servicio. Conserva también
-la clave RSA de OIDC: regenerarla invalida los tokens firmados con la clave
-anterior. El endpoint `/healthz` comprueba ahora que SQLite está accesible y
-que el esquema de usuarios responde.
+Cuando `DATABASE_URL` está definida, la API utiliza PostgreSQL para usuarios,
+sesiones, API keys, clientes OAuth, autorizaciones, refresh tokens y la clave
+privada OIDC. Cuando está vacía, usa SQLite local para desarrollo y pruebas.
+
+### Migrar la base SQLite existente
+
+1. Haz una copia de seguridad de `DATA_DIR/atdev.db` y de
+   `DATA_DIR/keys/oidc-private.pem` (si existe).
+2. Crea un proyecto/base de datos PostgreSQL vacía.
+3. En un entorno seguro con Python y dependencias instaladas, ejecuta:
+
+```bash
+python -m pip install -r requirements.txt
+export DATABASE_URL='postgresql://...'
+python -m backend.migrate_sqlite \
+  --sqlite /ruta/segura/atdev.db \
+  --signing-key /ruta/segura/oidc-private.pem
+```
+
+El importador se detiene si la base destino ya contiene filas. Copia IDs,
+usuarios, hashes de contraseña, sesiones, claves API, clientes OAuth, grants,
+códigos y refresh tokens. También importa la clave RSA existente para que los
+tokens OIDC sigan verificándose. No borres el SQLite original hasta verificar
+los recuentos y probar login y SSO.
+
+4. Configura el mismo `DATABASE_URL` como variable secreta en el host de la API.
+5. Redepliega y comprueba `/healthz`, registro/login y el flujo OAuth.
+
+El endpoint `/healthz` prueba una consulta real contra el backend configurado.
+La clave OIDC se guarda en `app_settings` de PostgreSQL y no se regenera al
+reiniciar el contenedor.
 
 ## Configuración
 
