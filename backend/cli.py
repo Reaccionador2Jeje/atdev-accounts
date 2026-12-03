@@ -32,8 +32,8 @@ def create_client(args) -> int:
         return 2
 
     settings = Settings.from_env()
-    init_db(settings.db_path)
-    db = connect(settings.db_path)
+    init_db(settings.db_path, settings.database_url)
+    db = connect(settings.db_path, settings.database_url)
     try:
         client_id = args.client_id or _unique_client_id(db, args.name)
         secret = None
