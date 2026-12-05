@@ -149,7 +149,7 @@ async function issueTokens(env: Env, client: Client, user: any, clientId: string
   return out;
 }
 
-async function handle(request: Request, env: Env): Promise<Response> {
+function urlIsApi(value: string) { const p=new URL(value).pathname; return p.startsWith("/api/") || p.startsWith("/oauth/") || p.startsWith("/.well-known/") || p === "/healthz"; }\n\nasync function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (method === "OPTIONS") return new Response(null, { status:204, headers:cors(request,env) });
   if (path === "/healthz") {
