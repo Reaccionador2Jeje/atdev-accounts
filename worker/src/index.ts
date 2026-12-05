@@ -384,10 +384,11 @@ export default {
     const origin=request.headers.get("origin"), allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim());
     if(origin && !allowed.includes(origin) && ["POST","PATCH","DELETE","PUT"].includes(request.method)) return fail("Cross-origin request blocked",403);
     try {
-      const result=await handle(request,env);
-      if (result.status === 404 && !urlIsApi(new URL(request.url).toString()) && env.ASSETS) {
-        return env.ASSETS.fetch(request);
+      if (!urlIsApi(request.url) && env.ASSETS) {
+        const asset = await env.ASSETS.fetch(request);
+        return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers:cors(request,env,new Headers(asset.headers))});
       }
+      const result=await handle(request,env);
       return new Response(result.body,{status:result.status,statusText:result.statusText,headers:cors(request,env,new Headers(result.headers))});
     } catch (error) {
       console.error("AtDev Accounts request failed", error instanceof Error ? error.message : "unknown error");
