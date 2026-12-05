@@ -117,6 +117,7 @@ async function loadSigningKey(client: Client) {
     const reread = await client.query("SELECT setting_value FROM app_settings WHERE setting_name='oidc_private_key_pem'");
     pem = reread.rows[0].setting_value;
   }
+  if (!pem) throw new Error("OIDC signing key could not be loaded");
   const key = await importPKCS8(pem, "RS256");
   const der = pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
   const privateBytes = Uint8Array.from(atob(der), c => c.charCodeAt(0));
@@ -384,6 +385,9 @@ export default {
     if(origin && !allowed.includes(origin) && ["POST","PATCH","DELETE","PUT"].includes(request.method)) return fail("Cross-origin request blocked",403);
     try {
       const result=await handle(request,env);
+      if (result.status === 404 && !urlIsApi(new URL(request.url).toString()) && env.ASSETS) {
+        return env.ASSETS.fetch(request);
+      }
       return new Response(result.body,{status:result.status,statusText:result.statusText,headers:cors(request,env,new Headers(result.headers))});
     } catch (error) {
       console.error("AtDev Accounts request failed", error instanceof Error ? error.message : "unknown error");
