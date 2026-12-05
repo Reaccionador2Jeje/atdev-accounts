@@ -64,16 +64,25 @@ function cors(request: Request, env: Env, headers = new Headers()) {
 }
 async function passwordHash(password: string) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const derived = await scrypt(encoder.encode(password), salt, 16384, 8, 1, 32);
-  return ["scrypt", "16384", "8", "1", b64url(salt), b64url(derived)].join("$");
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const derived = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},key,256));
+  return ["pbkdf2","sha256","310000",b64url(salt),b64url(derived)].join("$");
 }
 async function passwordVerify(password: string, encoded: string) {
   try {
-    const [scheme, n, r, p, salt, expected] = encoded.split("$");
-    if (scheme !== "scrypt") return false;
-    const actual = await scrypt(encoder.encode(password), unb64url(salt), Number(n), Number(r), Number(p), unb64url(expected).length);
-    const a = new Uint8Array(actual), b = unb64url(expected);
-    return a.length === b.length && a.every((v, i) => v === b[i]);
+    const parts=encoded.split("$");
+    if(parts[0]==="pbkdf2" && parts[1]==="sha256") {
+      const iterations=Number(parts[2]), salt=unb64url(parts[3]), expected=unb64url(parts[4]);
+      if(!Number.isInteger(iterations)||iterations<100000||iterations>1000000||expected.length!==32) return false;
+      const key=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);
+      const actual=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations,hash:"SHA-256"},key,256));
+      return actual.length===expected.length && actual.every((v,i)=>v===expected[i]);
+    }
+    const [scheme,n,r,p,salt,expected]=parts;
+    if(scheme!=="scrypt") return false;
+    const actual=await scrypt(encoder.encode(password),unb64url(salt),Number(n),Number(r),Number(p),unb64url(expected).length);
+    const a=new Uint8Array(actual), b=unb64url(expected);
+    return a.length===b.length && a.every((v,i)=>v===b[i]);
   } catch { return false; }
 }
 async function sessionUser(request: Request, env: Env, client: Client) {
