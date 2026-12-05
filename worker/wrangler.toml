@@ -18,3 +18,7 @@ REFRESH_TOKEN_TTL_DAYS = "30"
 ALLOW_REGISTRATION = "true"
 
 # Bind HYPERDRIVE in the Cloudflare dashboard after creating the Neon Hyperdrive config.
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "ba987b1f72144922a746585e32de70e1"
