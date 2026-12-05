@@ -233,7 +233,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const q=keep?await client.query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND id<>$3 AND revoked_at IS NULL",[nowIso(),u.id,u.session_id]):await client.query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL",[nowIso(),u.id]);
       return response({ok:true,revoked:q.rowCount},200,keep?{}:{"set-cookie":clearCookie(env)});
     }
-    const sessionMatch=path.match(/^\\/api\\/account\\/sessions\\/(\\d+)$/);
+    const sessionMatch=path.match(/^\/api\/account\/sessions\/(\\d+)$/);
     if(sessionMatch && method==="DELETE") {
       const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
       const q=await client.query("UPDATE sessions SET revoked_at=$1 WHERE id=$2 AND user_id=$3 AND revoked_at IS NULL",[nowIso(),Number(sessionMatch[1]),u.id]);
@@ -252,7 +252,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const q=await client.query("INSERT INTO api_keys(user_id,name,key_prefix,key_hash,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id",[u.id,name,prefix,await digest(raw),created]);
       return response({id:Number(q.rows[0].id),name,prefix,created_at:created,last_used_at:null,key:raw},201);
     }
-    const keyMatch=path.match(/^\\/api\\/account\\/api-keys\\/(\\d+)$/);
+    const keyMatch=path.match(/^\/api\/account\/api-keys\/(\\d+)$/);
     if(keyMatch && method==="DELETE") {
       const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
       const q=await client.query("UPDATE api_keys SET revoked_at=$1 WHERE id=$2 AND user_id=$3 AND revoked_at IS NULL",[nowIso(),Number(keyMatch[1]),u.id]);
@@ -263,7 +263,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const q=await client.query("SELECT g.client_id,g.scopes,g.updated_at,c.name FROM oauth_grants g LEFT JOIN oauth_clients c ON c.client_id=g.client_id WHERE g.user_id=$1 ORDER BY g.updated_at DESC",[u.id]);
       return response(q.rows.map((x:any)=>({client_id:x.client_id,name:x.name||x.client_id,scopes:String(x.scopes).split(/\\s+/).filter(Boolean),updated_at:x.updated_at})));
     }
-    const connectionMatch=path.match(/^\\/api\\/account\\/connections\\/(.+)$/);
+    const connectionMatch=path.match(/^\/api\/account\/connections\/(.+)$/);
     if(connectionMatch && method==="DELETE") {
       const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
       const clientId=decodeURIComponent(connectionMatch[1]);
@@ -350,7 +350,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const raw=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
       try {
         const signing=await loadSigningKey(client);
-        const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\\/$/,"")});
+        const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\/$/,"")});
         const claims=verified.payload, scopes=String(claims.scope||"").split(/\s+/);
         if(claims.token_use!=="access"||!scopes.includes("openid")) return noStore({error:"invalid_token"},401);
         const u=(await client.query("SELECT * FROM users WHERE id=$1",[Number(claims.sub)])).rows[0]; if(!u) return noStore({error:"invalid_token"},401);
