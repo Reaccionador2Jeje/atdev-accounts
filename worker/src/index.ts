@@ -56,7 +56,7 @@ function originAllowed(origin: string | null, env: Env) {
 }
 function cors(request: Request, env: Env, headers = new Headers()) {
   const origin = request.headers.get("origin");
-  if (originAllowed(origin, env)) {
+  if (origin && originAllowed(origin, env)) {
     headers.set("access-control-allow-origin", origin);
     headers.set("access-control-allow-credentials", "true");
     headers.append("vary", "Origin");
