@@ -102,6 +102,20 @@ async function sessionUser(request: Request, env: Env, client: Client) {
   await client.query("UPDATE sessions SET last_seen_at=$1 WHERE id=$2", [nowIso(), result.rows[0].session_id]);
   return result.rows[0];
 }
+async function oauthUser(request: Request, env: Env, client: Client, clientId: string) {
+  const raw=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+  if(!raw) return null;
+  try {
+    const signing=await loadSigningKey(client);
+    const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\\/$/,""),audience:clientId});
+    const claims=verified.payload, scopes=String(claims.scope||"").split(/\\s+/);
+    if(claims.token_use!=="access" || !scopes.includes("openid") || !scopes.includes("profile")) return null;
+    const id=Number(claims.sub);
+    if(!Number.isSafeInteger(id)||id<1) return null;
+    const result=await client.query("SELECT id,name FROM users WHERE id=$1",[id]);
+    return result.rows[0] || null;
+  } catch { return null; }
+}
 async function createSession(request: Request, env: Env, client: Client, userId: number, remember: boolean) {
   const ttl = (Number(remember ? env.REMEMBER_TTL_DAYS : env.SESSION_TTL_DAYS) || (remember ? 30 : 14)) * 86400;
   const raw = token();
@@ -294,6 +308,40 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if(!await passwordVerify(String(body?.password||""),full.password_hash)) return fail("Password is incorrect",400);
       await client.query("DELETE FROM users WHERE id=$1",[u.id]);
       return response({ok:true},200,{"set-cookie":clearCookie(env)});
+    }
+    const chatMessagesMatch=path.match(/^\\/api\\/chat\\/messages(?:\\/(\\d+))?$/);
+    if(chatMessagesMatch) {
+      const u=await oauthUser(request,env,client,"librecoding");
+      if(!u) return fail("Sign in to LibreCoding to use the chat",401);
+      if(method==="GET" && !chatMessagesMatch[1]) {
+        const rows=await client.query("SELECT m.id,m.user_id,u.name AS author,m.body,m.created_at FROM chat_messages m JOIN users u ON u.id=m.user_id WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 100");
+        return response(rows.rows.reverse().map((m:any)=>({id:Number(m.id),user_id:Number(m.user_id),author:m.author,body:m.body,created_at:m.created_at,mine:Number(m.user_id)===Number(u.id)})));
+      }
+      if(method==="POST" && !chatMessagesMatch[1]) {
+        const body:any=await request.json().catch(()=>null);
+        const message=String(body?.message||"").replace(/\\r\\n?/g,"\\n").replace(/\\u0000/g,"").trim();
+        if(!message || message.length>500) return fail("Messages must contain 1 to 500 characters");
+        const rate=await client.query("SELECT COUNT(*)::int AS count FROM chat_messages WHERE user_id=$1 AND created_at>NOW()-INTERVAL '1 minute'",[u.id]);
+        if(Number(rate.rows[0]?.count||0)>=5) return fail("Please wait before sending another message",429);
+        const inserted=await client.query("INSERT INTO chat_messages(user_id,body) VALUES($1,$2) RETURNING id,user_id,body,created_at",[u.id,message]);
+        const m=inserted.rows[0];
+        return response({id:Number(m.id),user_id:Number(m.user_id),author:u.name,body:m.body,created_at:m.created_at,mine:true},201);
+      }
+      if(method==="DELETE" && chatMessagesMatch[1]) {
+        const removed=await client.query("UPDATE chat_messages SET deleted_at=NOW() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL RETURNING id",[Number(chatMessagesMatch[1]),u.id]);
+        return removed.rowCount?response({ok:true}):fail("Message not found",404);
+      }
+    }
+    if(path==="/api/chat/reports" && method==="POST") {
+      const u=await oauthUser(request,env,client,"librecoding");
+      if(!u) return fail("Sign in to LibreCoding to report a message",401);
+      const body:any=await request.json().catch(()=>null), messageId=Number(body?.message_id);
+      const reason=String(body?.reason||"").trim().slice(0,250);
+      if(!Number.isSafeInteger(messageId)||messageId<1||!reason) return fail("A message and report reason are required");
+      const exists=await client.query("SELECT id FROM chat_messages WHERE id=$1 AND deleted_at IS NULL",[messageId]);
+      if(!exists.rowCount) return fail("Message not found",404);
+      await client.query("INSERT INTO chat_reports(message_id,reporter_id,reason) VALUES($1,$2,$3) ON CONFLICT(message_id,reporter_id) DO NOTHING",[messageId,u.id,reason]);
+      return response({ok:true});
     }
     if (path === "/oauth/authorize" && method === "GET") {
       const clientId=url.searchParams.get("client_id")||"", redirectUri=url.searchParams.get("redirect_uri")||"", c=await getClient(client,clientId);
