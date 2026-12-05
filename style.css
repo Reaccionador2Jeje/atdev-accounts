@@ -612,3 +612,56 @@ button { font: inherit; }
 }
 
 [hidden] { display: none !important; }
+
+
+/* Responsive authentication dialog: keep the complete form reachable on short screens. */
+.modal-backdrop {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  align-items: flex-start;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+}
+
+.modal {
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: auto 0;
+  scrollbar-gutter: stable;
+}
+
+.modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgba(15, 23, 42, 0.98);
+  padding: clamp(16px, 3vh, 24px) clamp(18px, 4vw, 28px) 12px;
+}
+
+.auth-tabs {
+  margin-right: clamp(18px, 4vw, 28px);
+  margin-left: clamp(18px, 4vw, 28px);
+}
+
+.auth-form {
+  gap: clamp(9px, 1.8vh, 16px);
+  padding: clamp(14px, 2.5vh, 20px) clamp(18px, 4vw, 28px) clamp(18px, 3vh, 28px);
+}
+
+.form-field { gap: 5px; }
+.form-field input { min-height: 42px; }
+
+@media (max-height: 680px) {
+  .modal-backdrop { padding-top: 8px; padding-bottom: 8px; }
+  .modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .modal-header { padding-top: 12px; }
+  .auth-form { gap: 8px; padding-top: 10px; padding-bottom: 16px; }
+  .field-error { min-height: 0; }
+}
+
+@media (max-width: 480px) {
+  .modal { width: 100%; border-radius: 16px; }
+  .form-row { align-items: flex-start; flex-direction: column; }
+  .checkbox { align-items: flex-start; }
+}
