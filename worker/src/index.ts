@@ -103,12 +103,12 @@ async function sessionUser(request: Request, env: Env, client: Client) {
   return result.rows[0];
 }
 async function oauthUser(request: Request, env: Env, client: Client, clientId: string) {
-  const raw=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+  const raw=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
   if(!raw) return null;
   try {
     const signing=await loadSigningKey(client);
-    const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\\/$/,""),audience:clientId});
-    const claims=verified.payload, scopes=String(claims.scope||"").split(/\\s+/);
+    const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\/$/,""),audience:clientId});
+    const claims=verified.payload, scopes=String(claims.scope||"").split(/\s+/);
     if(claims.token_use!=="access" || !scopes.includes("openid") || !scopes.includes("profile")) return null;
     const id=Number(claims.sub);
     if(!Number.isSafeInteger(id)||id<1) return null;
@@ -309,7 +309,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       await client.query("DELETE FROM users WHERE id=$1",[u.id]);
       return response({ok:true},200,{"set-cookie":clearCookie(env)});
     }
-    const chatMessagesMatch=path.match(/^\\/api\\/chat\\/messages(?:\\/(\\d+))?$/);
+    const chatMessagesMatch=path.match(/^\/api\/chat\/messages(?:\/(\d+))?$/);
     if(chatMessagesMatch) {
       const u=await oauthUser(request,env,client,"librecoding");
       if(!u) return fail("Sign in to LibreCoding to use the chat",401);
@@ -319,7 +319,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       }
       if(method==="POST" && !chatMessagesMatch[1]) {
         const body:any=await request.json().catch(()=>null);
-        const message=String(body?.message||"").replace(/\\r\\n?/g,"\\n").replace(/\\u0000/g,"").trim();
+        const message=String(body?.message||"").replace(/\r\n?/g,"\n").replace(/\u0000/g,"").trim();
         if(!message || message.length>500) return fail("Messages must contain 1 to 500 characters");
         const rate=await client.query("SELECT COUNT(*)::int AS count FROM chat_messages WHERE user_id=$1 AND created_at>NOW()-INTERVAL '1 minute'",[u.id]);
         if(Number(rate.rows[0]?.count||0)>=5) return fail("Please wait before sending another message",429);
