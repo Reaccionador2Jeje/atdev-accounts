@@ -71,19 +71,30 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, encoded: str) -> bool:
     try:
-        scheme, n, r, p, salt_b64, digest_b64 = encoded.split("$")
-        if scheme != "scrypt":
-            return False
-        salt = _decode_b64(salt_b64)
-        expected = _decode_b64(digest_b64)
-        actual = hashlib.scrypt(
-            password.encode("utf-8"),
-            salt=salt,
-            n=int(n),
-            r=int(r),
-            p=int(p),
-            dklen=len(expected),
-        )
+        parts = encoded.split("$")
+        if len(parts) == 5 and parts[0] == "pbkdf2" and parts[1] == "sha256":
+            iterations = int(parts[2])
+            if not 100_000 <= iterations <= 1_000_000:
+                return False
+            salt = _decode_b64(parts[3])
+            expected = _decode_b64(parts[4])
+            actual = hashlib.pbkdf2_hmac(
+                "sha256", password.encode("utf-8"), salt, iterations, dklen=len(expected)
+            )
+        else:
+            scheme, n, r, p, salt_b64, digest_b64 = parts
+            if scheme != "scrypt":
+                return False
+            salt = _decode_b64(salt_b64)
+            expected = _decode_b64(digest_b64)
+            actual = hashlib.scrypt(
+                password.encode("utf-8"),
+                salt=salt,
+                n=int(n),
+                r=int(r),
+                p=int(p),
+                dklen=len(expected),
+            )
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(actual, expected)
