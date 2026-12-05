@@ -39,12 +39,13 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - name: Deploy Worker to Cloudflare
-        if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx wrangler deploy
+      - name: Deploy Worker to Cloudflare when token is configured
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 36ba7fa76174619f470aa7b384e8e6e7
-      - name: Explain skipped deployment
-        if: env.CLOUDFLARE_API_TOKEN == ''
-        run: echo "Deployment skipped: add CLOUDFLARE_API_TOKEN in repository Actions secrets."
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Deployment skipped: add CLOUDFLARE_API_TOKEN in repository Actions secrets."
+          else
+            npx wrangler deploy
+          fi
