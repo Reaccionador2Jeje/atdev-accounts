@@ -314,8 +314,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const u=await oauthUser(request,env,client,"librecoding");
       if(!u) return fail("Sign in to LibreCoding to use the chat",401);
       if(method==="GET" && !chatMessagesMatch[1]) {
-        const rows=await client.query("SELECT m.id,m.user_id,u.name AS author,m.body,m.created_at FROM chat_messages m JOIN users u ON u.id=m.user_id WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 100");
-        return response(rows.rows.reverse().map((m:any)=>({id:Number(m.id),user_id:Number(m.user_id),author:m.author,body:m.body,created_at:m.created_at,mine:Number(m.user_id)===Number(u.id)})));
+        const rows=await client.query("SELECT m.id,m.user_id,m.body,m.created_at FROM chat_messages m WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 100");
+        return response(rows.rows.reverse().map((m:any)=>({id:Number(m.id),user_id:Number(m.user_id),author:"Aprendiz-"+Number(m.user_id).toString(36).toUpperCase(),body:m.body,created_at:m.created_at,mine:Number(m.user_id)===Number(u.id)})));
       }
       if(method==="POST" && !chatMessagesMatch[1]) {
         const body:any=await request.json().catch(()=>null);
@@ -325,7 +325,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
         if(Number(rate.rows[0]?.count||0)>=5) return fail("Please wait before sending another message",429);
         const inserted=await client.query("INSERT INTO chat_messages(user_id,body) VALUES($1,$2) RETURNING id,user_id,body,created_at",[u.id,message]);
         const m=inserted.rows[0];
-        return response({id:Number(m.id),user_id:Number(m.user_id),author:u.name,body:m.body,created_at:m.created_at,mine:true},201);
+        return response({id:Number(m.id),user_id:Number(m.user_id),author:"Aprendiz-"+Number(u.id).toString(36).toUpperCase(),body:m.body,created_at:m.created_at,mine:true},201);
       }
       if(method==="DELETE" && chatMessagesMatch[1]) {
         const removed=await client.query("UPDATE chat_messages SET deleted_at=NOW() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL RETURNING id",[Number(chatMessagesMatch[1]),u.id]);
