@@ -47,10 +47,16 @@ function setCookie(env: Env, value: string, maxAge: number) {
   return `${cookieName(env)}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }
 function clearCookie(env: Env) { return `${cookieName(env)}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`; }
+function originAllowed(origin: string | null, env: Env) {
+  if (!origin) return false;
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
+  let issuerOrigin = "";
+  try { issuerOrigin = new URL(env.ISSUER).origin; } catch {}
+  return allowed.includes(origin) || origin === issuerOrigin;
+}
 function cors(request: Request, env: Env, headers = new Headers()) {
   const origin = request.headers.get("origin");
-  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  if (origin && allowed.includes(origin)) {
+  if (originAllowed(origin, env)) {
     headers.set("access-control-allow-origin", origin);
     headers.set("access-control-allow-credentials", "true");
     headers.append("vary", "Origin");
@@ -382,8 +388,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const origin=request.headers.get("origin"), allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim());
-    if(origin && !allowed.includes(origin) && ["POST","PATCH","DELETE","PUT"].includes(request.method)) return fail("Cross-origin request blocked",403);
+    const origin=request.headers.get("origin");
+    if(origin && !originAllowed(origin,env) && ["POST","PATCH","DELETE","PUT"].includes(request.method)) return new Response(JSON.stringify({detail:"Cross-origin request blocked"}),{status:403,headers:cors(request,env)});
     try {
       if (!urlIsApi(request.url) && env.ASSETS) {
         const asset = await env.ASSETS.fetch(request);
