@@ -111,10 +111,13 @@ async function loadSigningKey(client: Client) {
   const key = await importPKCS8(pem, "RS256");
   const der = pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
   const privateBytes = Uint8Array.from(atob(der), c => c.charCodeAt(0));
-  const publicKey = await crypto.subtle.importKey("pkcs8", privateBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["sign"]);
-  const jwk = await crypto.subtle.exportKey("jwk", publicKey);
-  const kid = await digest(JSON.stringify({ n: jwk.n, e: jwk.e }));
-  return { key, jwk: { kty: "RSA", use: "sig", alg: "RS256", kid: kid.slice(0, 24), n: jwk.n, e: jwk.e } };
+  const privateKey = await crypto.subtle.importKey("pkcs8", privateBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["sign"]);
+  const privateJwk = await crypto.subtle.exportKey("jwk", privateKey);
+  const publicJwk = { kty: "RSA", n: privateJwk.n!, e: privateJwk.e!, alg: "RS256", ext: true, key_ops: ["verify"] };
+  const publicKey = await crypto.subtle.importKey("jwk", publicJwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["verify"]);
+  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", publicKey));
+  const keyHash = new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).slice(0, 12);
+  return { key, jwk: { kty: "RSA", use: "sig", alg: "RS256", kid: b64url(keyHash), n: privateJwk.n, e: privateJwk.e } };
 }
 async function signed(key: CryptoKey, payload: Record<string, any>, kid: string) {
   return new SignJWT(payload).setProtectedHeader({ alg: "RS256", kid, typ: "JWT" }).sign(key);
@@ -149,7 +152,9 @@ async function issueTokens(env: Env, client: Client, user: any, clientId: string
   return out;
 }
 
-function urlIsApi(value: string) { const p=new URL(value).pathname; return p.startsWith("/api/") || p.startsWith("/oauth/") || p.startsWith("/.well-known/") || p === "/healthz"; }\n\nasync function handle(request: Request, env: Env): Promise<Response> {
+function urlIsApi(value: string) { const p=new URL(value).pathname; return p.startsWith("/api/") || p.startsWith("/oauth/") || p.startsWith("/.well-known/") || p === "/healthz"; }
+
+async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (method === "OPTIONS") return new Response(null, { status:204, headers:cors(request,env) });
   if (path === "/healthz") {
@@ -267,9 +272,8 @@ function urlIsApi(value: string) { const p=new URL(value).pathname; return p.sta
     if (path === "/oauth/userinfo" && method === "GET") {
       const raw=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
       try {
-        const signing=await loadSigningKey(client), publicPem=await crypto.subtle.exportKey("spki",await crypto.subtle.importKey("jwk",signing.jwk as JsonWebKey,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},true,["verify"]));
-        const pub="-----BEGIN PUBLIC KEY-----\n"+btoa(String.fromCharCode(...new Uint8Array(publicPem))).match(/.{1,64}/g)!.join("\n")+"\n-----END PUBLIC KEY-----";
-        const verified=await jwtVerify(raw,await importSPKI(pub,"RS256"),{issuer:env.ISSUER,audience:undefined});
+        const signing=await loadSigningKey(client);
+        const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\\/$/,"")});
         const claims=verified.payload, scopes=String(claims.scope||"").split(/\s+/);
         if(claims.token_use!=="access"||!scopes.includes("openid")) return noStore({error:"invalid_token"},401);
         const u=(await client.query("SELECT * FROM users WHERE id=$1",[Number(claims.sub)])).rows[0]; if(!u) return noStore({error:"invalid_token"},401);
