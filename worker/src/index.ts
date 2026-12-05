@@ -349,7 +349,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
         const raw=String(form.get("refresh_token")||""), r=await client.query("SELECT * FROM oauth_refresh_tokens WHERE token_hash=$1",[await digest(raw)]), old=r.rows[0];
         if(!old||old.client_id!==clientId||old.revoked_at||old.expires_at<=nowIso()) return noStore({error:"invalid_grant"},400);
         const scopes=form.has("scope")?parseScopes(String(form.get("scope"))):old.scopes.split(/\s+/);
-        if(scopes.some(s=>!old.scopes.split(/\s+/).includes(s))) return noStore({error:"invalid_scope"},400);
+        if(scopes.some((s: string)=>!old.scopes.split(/\s+/).includes(s))) return noStore({error:"invalid_scope"},400);
         await client.query("UPDATE oauth_refresh_tokens SET revoked_at=$1 WHERE id=$2",[nowIso(),old.id]);
         const u=(await client.query("SELECT * FROM users WHERE id=$1",[old.user_id])).rows[0]; if(!u) return noStore({error:"invalid_grant"},400);
         return noStore(await issueTokens(env,client,u,clientId,scopes));
