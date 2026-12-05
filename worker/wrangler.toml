@@ -1,0 +1,20 @@
+name = "atdev-accounts"
+main = "src/index.ts"
+compatibility_date = "2026-12-05"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[vars]
+ISSUER = "https://atdev-accounts.cristopheriguaran-7.workers.dev"
+ALLOWED_ORIGINS = "https://reaccionador2jeje.github.io"
+SESSION_TTL_DAYS = "14"
+REMEMBER_TTL_DAYS = "30"
+ACCESS_TOKEN_TTL_MINUTES = "60"
+REFRESH_TOKEN_TTL_DAYS = "30"
+ALLOW_REGISTRATION = "true"
+
+# Bind HYPERDRIVE in the Cloudflare dashboard after creating the Neon Hyperdrive config.
