@@ -201,6 +201,83 @@ async function handle(request: Request, env: Env): Promise<Response> {
       await client.query("UPDATE oauth_refresh_tokens SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL",[nowIso(),u.id]);
       return response({ok:true,revoked:r.rowCount},200,{"set-cookie":clearCookie(env)});
     }
+    if (path === "/api/account" && method === "GET") {
+      const u=await sessionUser(request,env,client); return u?response(userOut(u)):fail("Authentication required",401);
+    }
+    if (path === "/api/account" && method === "PATCH") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const body:any=await request.json().catch(()=>null), name=String(body?.name||"").trim().replace(/\\s+/g," ");
+      if(!name||name.length>80) return fail("Name must contain 1 to 80 characters");
+      await client.query("UPDATE users SET name=$1,updated_at=$2 WHERE id=$3",[name,nowIso(),u.id]);
+      const updated=(await client.query("SELECT * FROM users WHERE id=$1",[u.id])).rows[0]; return response(userOut(updated));
+    }
+    if (path === "/api/account/password" && method === "POST") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const body:any=await request.json().catch(()=>null), current=String(body?.current_password||""), next=String(body?.new_password||"");
+      if(next.length<8||next.length>256) return fail("New password must contain 8 to 256 characters");
+      const full=(await client.query("SELECT * FROM users WHERE id=$1",[u.id])).rows[0];
+      if(!await passwordVerify(current,full.password_hash)) return fail("Current password is incorrect",400);
+      await client.query("UPDATE users SET password_hash=$1,updated_at=$2 WHERE id=$3",[await passwordHash(next),nowIso(),u.id]);
+      await client.query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND id<>$3 AND revoked_at IS NULL",[nowIso(),u.id,u.session_id]);
+      await client.query("UPDATE oauth_refresh_tokens SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL",[nowIso(),u.id]);
+      return response({ok:true});
+    }
+    if (path === "/api/account/sessions" && method === "GET") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const rows=await client.query("SELECT id,created_at,last_seen_at,expires_at,user_agent,ip FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>$2 ORDER BY last_seen_at DESC",[u.id,nowIso()]);
+      return response(rows.rows.map((s:any)=>({...s,id:Number(s.id),current:Number(s.id)===Number(u.session_id)})));
+    }
+    if (path === "/api/account/sessions" && method === "DELETE") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const keep=new URL(request.url).searchParams.get("keep_current")!=="false";
+      const q=keep?await client.query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND id<>$3 AND revoked_at IS NULL",[nowIso(),u.id,u.session_id]):await client.query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL",[nowIso(),u.id]);
+      return response({ok:true,revoked:q.rowCount},200,keep?{}:{"set-cookie":clearCookie(env)});
+    }
+    const sessionMatch=path.match(/^\\/api\\/account\\/sessions\\/(\\d+)$/);
+    if(sessionMatch && method==="DELETE") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const q=await client.query("UPDATE sessions SET revoked_at=$1 WHERE id=$2 AND user_id=$3 AND revoked_at IS NULL",[nowIso(),Number(sessionMatch[1]),u.id]);
+      return q.rowCount?response({ok:true}):fail("Session not found",404);
+    }
+    if (path === "/api/account/api-keys" && method === "GET") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const q=await client.query("SELECT id,name,key_prefix AS prefix,created_at,last_used_at FROM api_keys WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC",[u.id]);
+      return response(q.rows.map((x:any)=>({...x,id:Number(x.id)})));
+    }
+    if (path === "/api/account/api-keys" && method === "POST") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const body:any=await request.json().catch(()=>null), name=String(body?.name||"").trim().replace(/\\s+/g," ");
+      if(!name||name.length>80) return fail("API key name must contain 1 to 80 characters");
+      const raw="atdev_"+token(32), prefix=raw.slice(0,16), created=nowIso();
+      const q=await client.query("INSERT INTO api_keys(user_id,name,key_prefix,key_hash,created_at) VALUES($1,$2,$3,$4,$5) RETURNING id",[u.id,name,prefix,await digest(raw),created]);
+      return response({id:Number(q.rows[0].id),name,prefix,created_at:created,last_used_at:null,key:raw},201);
+    }
+    const keyMatch=path.match(/^\\/api\\/account\\/api-keys\\/(\\d+)$/);
+    if(keyMatch && method==="DELETE") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const q=await client.query("UPDATE api_keys SET revoked_at=$1 WHERE id=$2 AND user_id=$3 AND revoked_at IS NULL",[nowIso(),Number(keyMatch[1]),u.id]);
+      return q.rowCount?response({ok:true}):fail("API key not found",404);
+    }
+    if (path === "/api/account/connections" && method === "GET") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const q=await client.query("SELECT g.client_id,g.scopes,g.updated_at,c.name FROM oauth_grants g LEFT JOIN oauth_clients c ON c.client_id=g.client_id WHERE g.user_id=$1 ORDER BY g.updated_at DESC",[u.id]);
+      return response(q.rows.map((x:any)=>({client_id:x.client_id,name:x.name||x.client_id,scopes:String(x.scopes).split(/\\s+/).filter(Boolean),updated_at:x.updated_at})));
+    }
+    const connectionMatch=path.match(/^\\/api\\/account\\/connections\\/(.+)$/);
+    if(connectionMatch && method==="DELETE") {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const clientId=decodeURIComponent(connectionMatch[1]);
+      const q=await client.query("DELETE FROM oauth_grants WHERE user_id=$1 AND client_id=$2",[u.id,clientId]);
+      await client.query("UPDATE oauth_refresh_tokens SET revoked_at=$1 WHERE user_id=$2 AND client_id=$3 AND revoked_at IS NULL",[nowIso(),u.id,clientId]);
+      return q.rowCount?response({ok:true}):fail("Connection not found",404);
+    }
+    if ((path === "/api/account" || path === "/api/account/delete") && (method === "DELETE" || method === "POST")) {
+      const u=await sessionUser(request,env,client); if(!u) return fail("Authentication required",401);
+      const body:any=await request.json().catch(()=>null), full=(await client.query("SELECT * FROM users WHERE id=$1",[u.id])).rows[0];
+      if(!await passwordVerify(String(body?.password||""),full.password_hash)) return fail("Password is incorrect",400);
+      await client.query("DELETE FROM users WHERE id=$1",[u.id]);
+      return response({ok:true},200,{"set-cookie":clearCookie(env)});
+    }
     if (path === "/oauth/authorize" && method === "GET") {
       const clientId=url.searchParams.get("client_id")||"", redirectUri=url.searchParams.get("redirect_uri")||"", c=await getClient(client,clientId);
       if(!c) return fail("Unknown client_id");
