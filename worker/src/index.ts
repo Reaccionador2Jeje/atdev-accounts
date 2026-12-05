@@ -118,8 +118,9 @@ async function loadSigningKey(client: Client) {
     pem = reread.rows[0].setting_value;
   }
   if (!pem) throw new Error("OIDC signing key could not be loaded");
-  const key = await importPKCS8(pem, "RS256");
-  const der = pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
+  const pemValue: string = pem;
+  const key = await importPKCS8(pemValue, "RS256");
+  const der = pemValue.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
   const privateBytes = Uint8Array.from(atob(der), c => c.charCodeAt(0));
   const privateKey = await crypto.subtle.importKey("pkcs8", privateBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["sign"]);
   const privateJwk = await crypto.subtle.exportKey("jwk", privateKey);
@@ -348,7 +349,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if(grantType==="refresh_token") {
         const raw=String(form.get("refresh_token")||""), r=await client.query("SELECT * FROM oauth_refresh_tokens WHERE token_hash=$1",[await digest(raw)]), old=r.rows[0];
         if(!old||old.client_id!==clientId||old.revoked_at||old.expires_at<=nowIso()) return noStore({error:"invalid_grant"},400);
-        const scopes=form.has("scope")?parseScopes(String(form.get("scope"))):old.scopes.split(/\s+/);
+        const scopes: string[] = form.has("scope") ? parseScopes(String(form.get("scope"))) : String(old.scopes).split(/\s+/);
         if(scopes.some((s: string)=>!old.scopes.split(/\s+/).includes(s))) return noStore({error:"invalid_scope"},400);
         await client.query("UPDATE oauth_refresh_tokens SET revoked_at=$1 WHERE id=$2",[nowIso(),old.id]);
         const u=(await client.query("SELECT * FROM users WHERE id=$1",[old.user_id])).rows[0]; if(!u) return noStore({error:"invalid_grant"},400);
