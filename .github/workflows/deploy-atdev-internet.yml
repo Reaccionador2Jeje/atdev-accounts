@@ -1,5 +1,5 @@
 name: Deploy AtDev Internet
-# Rebuild service sources from their latest main commits on every push.
+# Rebuild service sources from their latest main commits on every push, including crawler updates.
 on:
   push:
     branches: [main]
