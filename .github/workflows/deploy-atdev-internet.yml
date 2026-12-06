@@ -1,0 +1,55 @@
+name: Deploy AtDev Internet
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_amazing:
+        description: Deploy Amazing Search
+        type: boolean
+        default: true
+      deploy_mail:
+        description: Deploy Amazing Mail
+        type: boolean
+        default: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: 36ba7fa76174619f470aa7b384e8e6e7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Reaccionador2Jeje/Amazing
+          path: services/Amazing
+      - uses: actions/checkout@v4
+        with:
+          repository: Reaccionador2Jeje/Amazing-Mail
+          path: services/Amazing-Mail
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+      - name: Verify Cloudflare token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is missing in AtDev Accounts repository secrets"; exit 1; }
+      - name: Deploy Amazing Search
+        if: inputs.deploy_amazing
+        working-directory: services/Amazing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          uv sync --group dev
+          uv run pywrangler deploy
+      - name: Deploy Amazing Mail
+        if: inputs.deploy_mail
+        working-directory: services/Amazing-Mail
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          uv sync --group dev
+          uv run pywrangler deploy
