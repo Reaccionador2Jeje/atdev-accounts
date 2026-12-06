@@ -1,5 +1,5 @@
 name: Deploy AtDev Internet
-# Rebuild service sources from their latest main commits on every push, including XML sitemap traversal.
+# Rebuild service sources from their latest main commits on every push, including the versioned search frontend asset.
 on:
   push:
     branches: [main]
