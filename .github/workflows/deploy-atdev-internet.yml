@@ -42,7 +42,7 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is missing in AtDev Accounts repository secrets"; exit 1; }
       - name: Deploy Amazing Search
-        if: inputs.deploy_amazing
+        if: github.event_name == 'push' || inputs.deploy_amazing
         working-directory: services/Amazing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -50,7 +50,7 @@ jobs:
           uv sync --group dev
           uv run pywrangler deploy
       - name: Deploy Amazing Mail
-        if: inputs.deploy_mail
+        if: github.event_name == 'push' || inputs.deploy_mail
         working-directory: services/Amazing-Mail
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
