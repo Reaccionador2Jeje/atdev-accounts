@@ -1,5 +1,9 @@
 name: Deploy AtDev Internet
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-atdev-internet.yml"
   workflow_dispatch:
     inputs:
       deploy_amazing:
