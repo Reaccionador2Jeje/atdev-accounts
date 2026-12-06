@@ -1,5 +1,5 @@
 name: Deploy AtDev Internet
-# Rebuild service sources from their latest main commits on every push, including web and image indexing.
+# Rebuild service sources from their latest main commits on every push, including image search and cache-busted assets.
 on:
   push:
     branches: [main]
