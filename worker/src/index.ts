@@ -315,14 +315,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
       await client.query("CREATE TABLE IF NOT EXISTS app_sync_data (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, app_id TEXT NOT NULL, payload JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_id,app_id))");
       if(method==="GET") {
         const stored=await client.query("SELECT payload,updated_at FROM app_sync_data WHERE user_id=$1 AND app_id=$2",[u.id,"elemgirls-link"]);
-        return response(stored.rows[0]?{payload:stored.rows[0].payload,updated_at:stored.rows[0].updated_at}:{payload:null,updated_at:null});
+        return noStore(stored.rows[0]?{payload:stored.rows[0].payload,updated_at:stored.rows[0].updated_at}:{payload:null,updated_at:null});
       }
       const body:any=await request.json().catch(()=>null), payload=body?.payload;
       if(!payload||typeof payload!=="object"||Array.isArray(payload)||payload.schemaVersion!==1) return fail("El formato de sincronización no es válido.");
       const serialized=JSON.stringify(payload);
       if(serialized.length>1000000) return fail("Los datos superan el límite de 1 MB. Reduce el historial antes de sincronizar.",413);
       await client.query("INSERT INTO app_sync_data(user_id,app_id,payload,updated_at) VALUES($1,$2,$3::jsonb,NOW()) ON CONFLICT(user_id,app_id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",[u.id,"elemgirls-link",serialized]);
-      return response({ok:true,updated_at:nowIso(),bytes:serialized.length});
+      return noStore({ok:true,updated_at:nowIso(),bytes:serialized.length});
     }
     const chatMessagesMatch=path.match(/^\/api\/chat\/messages(?:\/(\d+))?$/);
     if(chatMessagesMatch) {
