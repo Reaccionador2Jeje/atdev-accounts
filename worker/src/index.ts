@@ -107,7 +107,7 @@ async function oauthUser(request: Request, env: Env, client: Client, clientId: s
   if(!raw) return null;
   try {
     const signing=await loadSigningKey(client);
-    const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\/$/,""),audience:clientId});
+    const verified=await jwtVerify(raw,signing.verifyKey,{issuer:env.ISSUER.replace(/\/$/,""),audience:clientId});
     const claims=verified.payload, scopes=String(claims.scope||"").split(/\s+/);
     if(claims.token_use!=="access" || !scopes.includes("openid") || !scopes.includes("profile")) return null;
     const id=Number(claims.sub);
@@ -148,7 +148,7 @@ async function loadSigningKey(client: Client) {
   const publicKey = await crypto.subtle.importKey("jwk", publicJwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["verify"]);
   const spki = new Uint8Array(await crypto.subtle.exportKey("spki", publicKey));
   const keyHash = new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).slice(0, 12);
-  return { key, jwk: { kty: "RSA", use: "sig", alg: "RS256", kid: b64url(keyHash), n: privateJwk.n, e: privateJwk.e } };
+  return { key, verifyKey: publicKey, jwk: { kty: "RSA", use: "sig", alg: "RS256", kid: b64url(keyHash), n: privateJwk.n, e: privateJwk.e } };
 }
 async function signed(key: CryptoKey, payload: Record<string, any>, kid: string) {
   return new SignJWT(payload).setProtectedHeader({ alg: "RS256", kid, typ: "JWT" }).sign(key);
@@ -434,7 +434,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const raw=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
       try {
         const signing=await loadSigningKey(client);
-        const verified=await jwtVerify(raw,signing.key,{issuer:env.ISSUER.replace(/\/$/,"")});
+        const verified=await jwtVerify(raw,signing.verifyKey,{issuer:env.ISSUER.replace(/\/$/,"")});
         const claims=verified.payload, scopes=String(claims.scope||"").split(/\s+/);
         if(claims.token_use!=="access"||!scopes.includes("openid")) return noStore({error:"invalid_token"},401);
         const u=(await client.query("SELECT * FROM users WHERE id=$1",[Number(claims.sub)])).rows[0]; if(!u) return noStore({error:"invalid_token"},401);
