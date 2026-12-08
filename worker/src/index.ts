@@ -361,7 +361,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (path === "/oauth/authorize" && method === "GET") {
       const clientId=url.searchParams.get("client_id")||"", redirectUri=url.searchParams.get("redirect_uri")||"";
       if (clientId === "elemgirls-link" && redirectUri === "https://reaccionador2jeje.github.io/ElemGirls-Link/") {
-        await client.query("INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,FALSE,$5) ON CONFLICT(client_id) DO NOTHING", ["elemgirls-link","ElemGirls Link",JSON.stringify([redirectUri]),"openid profile email offline_access",nowIso()]);
+        await client.query("INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,0,$5) ON CONFLICT(client_id) DO NOTHING", ["elemgirls-link","ElemGirls Link",JSON.stringify([redirectUri]),"openid profile email offline_access",nowIso()]);
       }
       const c=await getClient(client,clientId);
       if(!c) return fail("Unknown client_id");
