@@ -61,7 +61,7 @@ function cors(request: Request, env: Env, headers = new Headers()) {
     headers.set("access-control-allow-credentials", "true");
     headers.append("vary", "Origin");
   }
-  headers.set("access-control-allow-methods", "GET,POST,PATCH,DELETE,OPTIONS");
+  headers.set("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   headers.set("access-control-allow-headers", "Authorization,Content-Type,X-Admin-Token");
   headers.set("x-content-type-options", "nosniff");
   headers.set("x-frame-options", "DENY");
