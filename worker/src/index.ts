@@ -366,16 +366,31 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (clientId === "elemgirls-link" && redirectUri === "https://reaccionador2jeje.github.io/ElemGirls-Link/") {
         await client.query("INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,0,$5) ON CONFLICT(client_id) DO NOTHING", ["elemgirls-link","ElemGirls Link",JSON.stringify([redirectUri]),"openid profile email offline_access",nowIso()]);
       }
-      if (clientId === "mgoa-registry" && redirectUri === "https://reaccionador2jeje.github.io/Memingo/mgoa/") {
+      const mgoaWebRedirect = "https://reaccionador2jeje.github.io/Memingo/mgoa/";
+      const mgoaLoopbackBase = "http://127.0.0.1/callback";
+      let mgoaLoopbackRequest = false;
+      if (clientId === "mgoa-registry") {
+        try {
+          const callback = new URL(redirectUri);
+          mgoaLoopbackRequest = callback.protocol === "http:" &&
+            callback.hostname === "127.0.0.1" &&
+            callback.pathname === "/callback" &&
+            callback.username === "" && callback.password === "" &&
+            callback.search === "" && callback.hash === "" &&
+            Boolean(callback.port) && Number(callback.port) >= 1 && Number(callback.port) <= 65535;
+        } catch {}
+      }
+      if (clientId === "mgoa-registry" && (redirectUri === mgoaWebRedirect || mgoaLoopbackRequest)) {
         await client.query(
-          "INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,0,$5) ON CONFLICT(client_id) DO NOTHING",
-          ["mgoa-registry","MGOA Registry",JSON.stringify([redirectUri]),"openid profile email",nowIso()]
+          "INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,0,$5) ON CONFLICT(client_id) DO UPDATE SET redirect_uris=EXCLUDED.redirect_uris,scopes=EXCLUDED.scopes",
+          ["mgoa-registry","MGOA Registry",JSON.stringify([mgoaWebRedirect,mgoaLoopbackBase]),"openid profile email",nowIso()]
         );
       }
       const c=await getClient(client,clientId);
       if(!c) return fail("Unknown client_id");
       let registered:string[]=[]; try{registered=JSON.parse(c.redirect_uris)}catch{}
-      if(!registered.includes(redirectUri)) return fail("redirect_uri is not registered");
+      const dynamicLoopbackAllowed = clientId === "mgoa-registry" && mgoaLoopbackRequest && registered.includes(mgoaLoopbackBase);
+      if(!registered.includes(redirectUri) && !dynamicLoopbackAllowed) return fail("redirect_uri is not registered");
       const state=url.searchParams.get("state")||"", scope=parseScopes(url.searchParams.get("scope")), methodPkce=url.searchParams.get("code_challenge_method")||(url.searchParams.has("code_challenge")?"S256":""), challenge=url.searchParams.get("code_challenge")||"";
       const err=(code:string,description:string)=>redirect(redirectUri,{error:code,error_description:description,...(state?{state}:{})});
       if(url.searchParams.get("response_type")!=="code") return err("unsupported_response_type","Only response_type=code is supported");
