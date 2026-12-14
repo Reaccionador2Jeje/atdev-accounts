@@ -179,6 +179,9 @@ Package uploads are limited to 8 MiB. The server calculates SHA-256, rejects off
 
 The Memingo Pages origin must remain in `ALLOWED_ORIGINS` for browser publishing requests.
 
+The MGOA CLI authenticates with the same public OIDC client using Authorization Code + PKCE and a temporary loopback callback on `127.0.0.1`. The Worker permits dynamic callback ports only for the registered `http://127.0.0.1/callback` loopback pattern. The CLI validates OAuth state and PKCE and stores its short-lived access token in the user's private configuration directory.
+
+
 ## Conectar un servicio por SSO (OIDC)
 
 ### 1. Registrar el cliente
