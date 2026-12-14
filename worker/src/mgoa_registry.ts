@@ -159,6 +159,9 @@ async function publishPackage(request: Request, client: Client, issuer: string, 
   if (!archive.name.toLowerCase().endsWith(".zip")) return fail("Package archive must be a ZIP file");
 
   const bytes = new Uint8Array(await archive.arrayBuffer());
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || ![0x03,0x05,0x07].includes(bytes[2]) || ![0x04,0x06,0x08].includes(bytes[3])) {
+    return fail("The uploaded file does not have a valid ZIP signature");
+  }
   const digest = await sha256(bytes);
   const staticData = await staticRegistry();
   if (staticData.approved?.packages && Object.prototype.hasOwnProperty.call(staticData.approved.packages, name)) {
