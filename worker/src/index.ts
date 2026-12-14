@@ -1,4 +1,5 @@
 import { Client } from "pg";
+import { handleMgoaRegistry } from "./mgoa_registry";
 import { scrypt } from "scrypt-js";
 import { SignJWT, importPKCS8, importSPKI, exportJWK, jwtVerify } from "jose";
 
@@ -200,6 +201,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return db(env, async c => { const k=await loadSigningKey(c); return response({keys:[k.jwk]}); });
   }
   return db(env, async client => {
+    const mgoaResponse = await handleMgoaRegistry(request, client, env.ISSUER, () => oauthUser(request, env, client, "mgoa-registry"));
+    if (mgoaResponse) return mgoaResponse;
     if (path === "/api/auth/config" && method === "GET") return response({app_name:"AtDev Accounts",issuer:env.ISSUER,allow_registration:env.ALLOW_REGISTRATION!=="false",session_cookie:cookieName(env)});
     if (path === "/api/auth/register" && method === "POST") {
       if (env.ALLOW_REGISTRATION === "false") return fail("Registration is disabled",403);
