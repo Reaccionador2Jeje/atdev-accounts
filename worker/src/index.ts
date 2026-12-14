@@ -366,7 +366,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (clientId === "elemgirls-link" && redirectUri === "https://reaccionador2jeje.github.io/ElemGirls-Link/") {
         await client.query("INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,0,$5) ON CONFLICT(client_id) DO NOTHING", ["elemgirls-link","ElemGirls Link",JSON.stringify([redirectUri]),"openid profile email offline_access",nowIso()]);
       }
-      const mgoaWebRedirect = "https://reaccionador2jeje.github.io/Memingo/mgoa/";
+      // Use an explicit file URL for GitHub Pages callbacks. This avoids directory
+      // redirect / trailing-slash edge cases when OAuth query parameters are present.
+      const mgoaWebRedirect = "https://reaccionador2jeje.github.io/Memingo/mgoa/index.html";
+      const mgoaLegacyWebRedirect = "https://reaccionador2jeje.github.io/Memingo/mgoa/";
       const mgoaLoopbackBase = "http://127.0.0.1/callback";
       let mgoaLoopbackRequest = false;
       if (clientId === "mgoa-registry") {
@@ -380,10 +383,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
             Boolean(callback.port) && Number(callback.port) >= 1 && Number(callback.port) <= 65535;
         } catch {}
       }
-      if (clientId === "mgoa-registry" && (redirectUri === mgoaWebRedirect || mgoaLoopbackRequest)) {
+      if (clientId === "mgoa-registry" && ([mgoaWebRedirect, mgoaLegacyWebRedirect].includes(redirectUri) || mgoaLoopbackRequest)) {
         await client.query(
           "INSERT INTO oauth_clients(client_id,client_secret_hash,name,redirect_uris,scopes,is_confidential,created_at) VALUES($1,NULL,$2,$3,$4,0,$5) ON CONFLICT(client_id) DO UPDATE SET redirect_uris=EXCLUDED.redirect_uris,scopes=EXCLUDED.scopes",
-          ["mgoa-registry","MGOA Registry",JSON.stringify([mgoaWebRedirect,mgoaLoopbackBase]),"openid profile email",nowIso()]
+          ["mgoa-registry","MGOA Registry",JSON.stringify([mgoaWebRedirect,mgoaLegacyWebRedirect,mgoaLoopbackBase]),"openid profile email",nowIso()]
         );
       }
       const c=await getClient(client,clientId);
