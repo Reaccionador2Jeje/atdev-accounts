@@ -164,6 +164,21 @@ Todas las variables son opcionales salvo `ADMIN_TOKEN` en producción.
 
 La configuración del cliente Android de AtDev Store está documentada en [`docs/atdev-store-android.md`](docs/atdev-store-android.md). El cliente público usa Authorization Code + PKCE y no contiene un secreto compartido.
 
+## MGOA Registry API
+
+AtDev Accounts also provides the authenticated publishing API for the Memingo package registry:
+
+- `GET /api/mgoa/registry`: public registry index, merged with the curated Memingo catalog.
+- `GET /api/mgoa/packages/mine`: packages owned by the authenticated AtDev account.
+- `POST /api/mgoa/packages`: register a package or publish a new immutable version. Requires an access token issued to the `mgoa-registry` OIDC client.
+- `GET /api/mgoa/packages/{name}/{version}/archive`: public release archive download.
+
+The Worker stores package ownership, release metadata and ZIP archives in the configured PostgreSQL database. Ownership is tied to the verified AtDev user ID; only the owner can publish later versions or update metadata. The Worker creates the `mgoa_packages` and `mgoa_releases` tables automatically.
+
+Package uploads are limited to 8 MiB. The server calculates SHA-256, rejects official-name collisions and prevents overwriting an existing version. The MGOA CLI validates the downloaded digest and checks that package identity and declared command metadata match the archive before installing global commands.
+
+The Memingo Pages origin must remain in `ALLOWED_ORIGINS` for browser publishing requests.
+
 ## Conectar un servicio por SSO (OIDC)
 
 ### 1. Registrar el cliente
