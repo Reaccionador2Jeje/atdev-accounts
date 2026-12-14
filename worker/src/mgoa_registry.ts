@@ -68,10 +68,12 @@ async function ensureSchema(client: Client) {
       version TEXT NOT NULL,
       sha256 TEXT NOT NULL,
       archive_base64 TEXT NOT NULL,
+      executables JSONB NOT NULL DEFAULT '{}'::jsonb,
       published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY(package_name, version)
     )
   `);
+  await client.query("ALTER TABLE mgoa_releases ADD COLUMN IF NOT EXISTS executables JSONB NOT NULL DEFAULT '{}'::jsonb");
 }
 
 async function staticRegistry() {
@@ -94,7 +96,7 @@ async function registryDocument(client: Client, issuer: string) {
   const registry = await staticRegistry();
   const result = await client.query(
     `SELECT p.name,p.owner_id,p.description,p.package_type,p.license,p.homepage,p.executables,
-            r.version,r.sha256,r.published_at
+            r.version,r.sha256,r.executables AS release_executables,r.published_at
        FROM mgoa_packages p
        JOIN mgoa_releases r ON r.package_name=p.name
       ORDER BY p.name,r.published_at`
@@ -115,6 +117,7 @@ async function registryDocument(client: Client, issuer: string) {
       archive: issuer.replace(/\/$/, "") + "/api/mgoa/packages/" +
         encodeURIComponent(row.name) + "/" + encodeURIComponent(row.version) + "/archive",
       sha256: row.sha256,
+      executables: row.release_executables || {},
       published_at: row.published_at
     };
     registry.packages[row.name] = record;
@@ -198,8 +201,8 @@ async function publishPackage(request: Request, client: Client, issuer: string, 
       [name, user.id, description, packageType, license, homepage, JSON.stringify(executables)]
     );
     await client.query(
-      "INSERT INTO mgoa_releases(package_name,version,sha256,archive_base64,published_at) VALUES($1,$2,$3,$4,NOW())",
-      [name, version, digest, bytesToBase64(bytes)]
+      "INSERT INTO mgoa_releases(package_name,version,sha256,archive_base64,executables,published_at) VALUES($1,$2,$3,$4,$5::jsonb,NOW())",
+      [name, version, digest, bytesToBase64(bytes), JSON.stringify(executables)]
     );
     await client.query("COMMIT");
   } catch (error) {
