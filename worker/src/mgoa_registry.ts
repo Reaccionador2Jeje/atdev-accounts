@@ -87,13 +87,15 @@ async function staticRegistry() {
     if (!value.packages || typeof value.packages !== "object") value.packages = {};
     return value;
   } catch {
-    return { schema: "memingo-registry/v1", approved: { packages: {} }, packages: {} };
+    throw new Error("The curated MGOA catalog could not be verified");
   }
 }
 
 async function registryDocument(client: Client, issuer: string) {
   await ensureSchema(client);
-  const registry = await staticRegistry();
+  let registry: any;
+  try { registry = await staticRegistry(); }
+  catch { registry = { schema: "memingo-registry/v1", approved: { packages: {} }, packages: {} }; }
   const result = await client.query(
     `SELECT p.name,p.owner_id,p.description,p.package_type,p.license,p.homepage,p.executables,
             r.version,r.sha256,r.executables AS release_executables,r.published_at
@@ -168,7 +170,9 @@ async function publishPackage(request: Request, client: Client, issuer: string, 
     return fail("The uploaded file does not have a valid ZIP signature");
   }
   const digest = await sha256(bytes);
-  const staticData = await staticRegistry();
+  let staticData: any;
+  try { staticData = await staticRegistry(); }
+  catch { return fail("The official catalog is temporarily unavailable; publishing is paused to protect package names.", 503); }
   if (staticData.approved?.packages && Object.prototype.hasOwnProperty.call(staticData.approved.packages, name)) {
     return fail("That package name belongs to the official catalog", 409);
   }
